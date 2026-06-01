@@ -1,0 +1,60 @@
+# Semantic Drift Detector
+
+A runnable answer to Christian DeLaphante's
+[semantic-drift challenge](https://github.com/DeLaphante/FidelityTests/blob/main/AISemanticBug.html):
+*"element similarity is not business correctness."*
+
+The demo page (`AISemanticBug.html`) keeps the **visible label `Submit Order`
+unchanged** on every load. But on ~50% of loads (`Date.now() % 2`) it silently
+re-points that button's `id`/`title` to the **cancellation handler**. UI looks
+valid; the behavioral contract underneath has flipped.
+
+## The point: your anchor decides whether you catch it
+
+| Locator anchor | What gets clicked on a swapped load | Outcome | Verdict |
+|---|---|---|---|
+| **visible text `"Submit Order"`** | the button the user intends to press | `Order Cancelled` | ✅ correctly **fails** |
+| `id="submitBtn"` (what a self-healer rebinds to) | the button labelled **`Cancel Order`** | `Order Submitted` | ❌ **false pass** |
+| `title="Submit"` | same as id | `Order Submitted` | ❌ **false pass** |
+
+An AI self-healing system that "recovers" the locator by id / title /
+"similar element" keeps the workflow alive and **reports success while the user
+actually pressed Cancel.** The only combination that catches the drift is
+*anchor to the visible intent + assert the semantic outcome.*
+
+## Two tests
+
+- **`ClickingVisibleSubmitOrder_AlwaysSubmits`** — anchors on the visible label,
+  asserts the `intent → outcome` invariant over N loads. **Designed to fail** on
+  the buggy page; the failure *is* the detection.
+- **`IdAnchoredLocator_PassesButClicksWrongLabel_FalsePass`** — anchors on
+  `#submitBtn`, stays **green**, and logs every load where the clicked element
+  was visibly labelled `Cancel Order`. This is the trap.
+
+## Real run output (this machine, .NET 8, Playwright Chromium headless)
+
+```
+Failed  SemanticDriftDetector.ClickingVisibleSubmitOrder_AlwaysSubmits
+        Semantic drift: clicking the visible 'Submit Order' button yielded
+        'Order Cancelled' on 20/40 loads. Element similarity was preserved,
+        business correctness was not.
+
+Passed  SemanticDriftDetector.IdAnchoredLocator_PassesButClicksWrongLabel_FalsePass
+        (green) — yet the clicked element was labelled 'Cancel Order' on the
+        swapped loads while status reported 'Order Submitted'.
+
+Failed!  - Failed: 1, Passed: 1, Total: 2
+```
+
+> **Honest caveat:** the defect is per-load randomness (`Date.now() % 2`), so a
+> single click proves nothing — the count fluctuates run to run (e.g. 18/40,
+> 20/40). That's exactly why the detector asserts the invariant over N loads and
+> reports `drift on X/N` instead of trusting one green/red.
+
+## Run it yourself
+
+```bash
+dotnet build
+pwsh bin/Debug/net8.0/playwright.ps1 install chromium
+dotnet test --logger "console;verbosity=detailed"
+```
