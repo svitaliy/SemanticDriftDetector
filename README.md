@@ -65,6 +65,29 @@ Failed!  - Failed: 1, Passed: 1, Total: 2
 > 20/40). That's exactly why the detector asserts the invariant over N loads and
 > reports `drift on X/N` instead of trusting one green/red.
 
+## How an AI self-healing framework would mask this
+
+When the visible-text anchor stops resolving (or the framework simply prefers a
+"stronger" locator), a self-healing layer tries to *recover* the element instead of
+failing. On this page that recovery is exactly what hides the bug:
+
+1. **Locator scoring picks the wrong winner.** Healing ranks candidates by similarity —
+   `id`, `title`, role, position, neighbouring text. After the swap, `#submitBtn` /
+   `title="Submit"` resolve cleanly to the *other* button, so the healer rebinds to it
+   with high confidence. Visible text ("Cancel Order") is usually a low-weight signal.
+2. **The workflow stays alive.** A clickable, enabled, visible button is found, the step
+   succeeds, the run continues — no exception, no retry, nothing to flag.
+3. **Weak assertions rubber-stamp it.** If the test only checks "an element was clicked"
+   or "status changed", it goes green. The status even reads `Order Submitted` — because
+   the handler followed the `id`, not the user's intent.
+
+Net effect: the user pressed a button labelled **Cancel Order**, the system cancelled the
+order, and the suite reported **success**. Healing recovered the *structure* and destroyed
+the *contract*. The only defence is to anchor on the stable expression of intent (visible
+text / role name) **and** assert the business outcome — never trust locator recovery as
+proof of correctness. That's what `Detector_CatchesDrift_WhenAnchoredToVisibleIntent`
+encodes, and what `IdAnchoredLocator_...FalsePass` shows going wrong.
+
 ## Run it yourself
 
 ```bash
