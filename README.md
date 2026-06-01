@@ -1,5 +1,7 @@
 # Semantic Drift Detector
 
+[![semantic-drift-detector](https://github.com/svitaliy/SemanticDriftDetector/actions/workflows/ci.yml/badge.svg)](https://github.com/svitaliy/SemanticDriftDetector/actions/workflows/ci.yml)
+
 A runnable answer to Christian DeLaphante's
 [semantic-drift challenge](https://github.com/DeLaphante/FidelityTests/blob/main/AISemanticBug.html):
 *"element similarity is not business correctness."*
@@ -22,14 +24,26 @@ An AI self-healing system that "recovers" the locator by id / title /
 actually pressed Cancel.** The only combination that catches the drift is
 *anchor to the visible intent + assert the semantic outcome.*
 
-## Two tests
+## Three tests
 
-- **`ClickingVisibleSubmitOrder_AlwaysSubmits`** — anchors on the visible label,
-  asserts the `intent → outcome` invariant over N loads. **Designed to fail** on
-  the buggy page; the failure *is* the detection.
+- **`ClickingVisibleSubmitOrder_AlwaysSubmits`** *(`Category=Demo`)* — anchors on
+  the visible label, asserts the `intent → outcome` invariant over N loads.
+  **Intentionally fails** on the buggy page; the failure *is* the detection. It's
+  tagged `Demo` and excluded from CI (a perpetually-red badge would be
+  meaningless). Run it locally to see the red: `dotnet test --filter "Category=Demo"`.
+- **`Detector_CatchesDrift_WhenAnchoredToVisibleIntent`** — same intent-anchored
+  logic, but asserts the **detector did its job**: at least one drifted outcome
+  over N loads. **Green** == drift was caught. (Runs in CI.)
 - **`IdAnchoredLocator_PassesButClicksWrongLabel_FalsePass`** — anchors on
   `#submitBtn`, stays **green**, and logs every load where the clicked element
-  was visibly labelled `Cancel Order`. This is the trap.
+  was visibly labelled `Cancel Order`. This is the trap. (Runs in CI.)
+
+## Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds, installs Playwright
+Chromium, and runs the two green proofs (`--filter "Category!=Demo"`): *the detector
+catches the drift* and *the id-anchored "healed" locator false-passes*. The badge above
+reflects those. The intentionally-red narrative test stays out of CI on purpose.
 
 ## Real run output (this machine, .NET 8, Playwright Chromium headless)
 

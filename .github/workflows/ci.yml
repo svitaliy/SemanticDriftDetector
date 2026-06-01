@@ -1,0 +1,32 @@
+name: semantic-drift-detector
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build
+        run: dotnet build -c Release
+
+      - name: Install Playwright browser
+        run: pwsh bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+
+      # Runs the two GREEN proofs:
+      #   - Detector_CatchesDrift_WhenAnchoredToVisibleIntent  (detector works)
+      #   - IdAnchoredLocator_PassesButClicksWrongLabel_FalsePass (the healing trap)
+      # The intentionally-RED narrative test is Category=Demo and excluded here,
+      # so the badge stays meaningful. Run it locally to see the red:
+      #   dotnet test --filter "Category=Demo"
+      - name: Run detector
+        run: dotnet test -c Release --filter "Category!=Demo" --logger "console;verbosity=detailed"

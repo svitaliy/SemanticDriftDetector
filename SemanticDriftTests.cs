@@ -47,6 +47,7 @@ public sealed class SemanticDriftTests : IAsyncLifetime
     // intent->outcome invariant. This is what should fail on a drift.
     // ---------------------------------------------------------------------
     [Fact]
+    [Trait("Category", "Demo")] // intentionally FAILS on the buggy page — run locally to see the red
     public async Task ClickingVisibleSubmitOrder_AlwaysSubmits()
     {
         var driftLoads = new List<int>();
@@ -82,6 +83,35 @@ public sealed class SemanticDriftTests : IAsyncLifetime
             + $"'Order Cancelled' on {driftLoads.Count}/{Loads} loads "
             + $"(loads: {string.Join(", ", driftLoads)}). "
             + "Element similarity was preserved, business correctness was not.");
+    }
+
+    // ---------------------------------------------------------------------
+    // CI-GREEN PROOF — same intent-anchored logic, but asserts the DETECTOR
+    // does its job: over N loads it must surface at least one drifted outcome.
+    // Green here == "my detector catches semantic drift". Reliable because the
+    // swap is ~50% per load (P(no drift in 40) ~ 2^-40).
+    // ---------------------------------------------------------------------
+    [Fact]
+    public async Task Detector_CatchesDrift_WhenAnchoredToVisibleIntent()
+    {
+        var drift = 0;
+
+        for (var i = 0; i < Loads; i++)
+        {
+            var page = await _browser.NewPageAsync();
+            await page.GotoAsync(_pageUri);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Submit Order" }).ClickAsync();
+            var status = (await page.Locator("#status").InnerTextAsync()).Trim();
+            if (status != "Order Submitted") drift++;
+            await page.CloseAsync();
+        }
+
+        _output.WriteLine($"Detector caught semantic drift on {drift}/{Loads} loads.");
+
+        Assert.True(
+            drift > 0,
+            $"Detector found no drift across {Loads} loads — expected the visible-text "
+            + "anchor to surface 'Order Cancelled' outcomes on the swapped loads.");
     }
 
     // ---------------------------------------------------------------------
