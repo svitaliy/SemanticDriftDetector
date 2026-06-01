@@ -88,6 +88,43 @@ text / role name) **and** assert the business outcome — never trust locator re
 proof of correctness. That's what `Detector_CatchesDrift_WhenAnchoredToVisibleIntent`
 encodes, and what `IdAnchoredLocator_...FalsePass` shows going wrong.
 
+## The harder case: backend-only drift (where this demo is the *easy* end)
+
+Be honest about what this page is: the **catchable** end of the spectrum. The intent is
+still expressed in the DOM — the label stays `Submit Order` — so anchoring on visible text
+trivially recovers the user's intent and the `intent → outcome` assertion fires.
+
+The genuinely undetectable drift is when **every surface signal stays valid** — text, `id`,
+`title`, layout, even the on-screen status — and only the *behavioral contract underneath*
+changes:
+
+- `Submit Order` still renders, still says "Order Submitted"…
+- …but the bound endpoint now points at a v2 API, or applies a different tax rule, or
+  writes to a different queue, or silently no-ops for one customer segment.
+
+No locator strategy and no UI-text assertion can see this, because **the UI is telling the
+truth about itself** — it just no longer means the same thing downstream. The only defence
+is an **oracle on real business state**: assert the API response / DB row / emitted event /
+downstream side-effect, not the rendered string. UI-level "semantic" checks raise the bar;
+they do not close the gap.
+
+### Where an LLM actually earns its keep
+
+The challenge was framed as "let's see what your LLM does." The honest answer: for *this*
+defect you don't want an LLM at runtime — a deterministic invariant is cheaper, faster, and
+non-flaky. An LLM is valuable one layer up:
+
+- **Authoring the oracle** — turning a user story ("submitting an order charges the card and
+  creates a fulfilment record") into the concrete business-state assertions a human keeps
+  forgetting to write.
+- **Review-time risk detection** — reading a PR diff and flagging "this changes the handler
+  bound to a control whose visible label is unchanged" *before* it ships, which is exactly
+  the move that would have caught `AISemanticBug.html` at the source.
+
+Self-healing answers "can I still click something?". The real question is "does the
+application still mean the same thing after the change?" — and that's an oracle problem, not
+a locator problem.
+
 ## Run it yourself
 
 ```bash
